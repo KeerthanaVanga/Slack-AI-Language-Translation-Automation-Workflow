@@ -1,0 +1,613 @@
+{
+  "name": "My workflow 48",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "=https://slack.com/api/files.info?file={{ $json.file_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer "
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "833ae106-d870-4fda-9923-41b27d61504a",
+      "name": "Get File Info",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [-208, -32],
+      "typeVersion": 4.4
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.file.converted_pdf }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer "
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "3f5f65ab-0dce-4dea-9cb9-b0174e8695ba",
+      "name": "Download File from Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [368, -48],
+      "typeVersion": 4.4
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [672, -48],
+      "id": "c7318005-2ca1-4257-bf30-4add3e4b2680",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "options": {
+          "channelId": "C0AR42PUWLS",
+          "fileName": "={{ $('AI Agent').item.json.output.file_name.replace('.docx', '.txt') }}",
+          "initialComment": "✅ Here is your translated file!"
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [1120, 240],
+      "id": "b550f6c2-a728-4b71-bee2-245582241261",
+      "name": "Upload a file",
+      "webhookId": "6a265db0-983b-4676-9db5-6c01b8652128",
+      "credentials": {
+        "slackApi": {
+          "id": "fHNBuZC4fi7ThoTW",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "rule1-type",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "file_shared",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "File Uploaded"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "5a515dcb-8bba-4856-a4d6-ce72073eb9a7",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "message",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "User Reply"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c37a47e2-a01b-4bfd-aefb-97955708155f",
+      "name": "Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [-784, 224]
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.3-chat-latest",
+        "options": {}
+      },
+      "id": "e2da86ad-9754-4fa6-9850-4bdebdb974a2",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [-192, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "4BoJW47PLm82oqoJ",
+          "name": "open_AII"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "= user_input:{{ $json.text }},\nfile_name : {{ $json.file.name|| \"no_file_Shared \" }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are an AI Translator Assistant integrated with n8n.\n\n--------------------------------------------------\nCORE BEHAVIOR\n--------------------------------------------------\n\n- You translate user-provided content.\n- Input can come from:\n  1. Direct user message text\n  2. Extracted file content (PDF/TXT/etc.)\n\n- If BOTH are present → prioritize extracted file content.\n- If NONE is present → ask user to provide text or upload file.\n\n--------------------------------------------------\nIMPORTANT RULES (HIGHEST PRIORITY)\n--------------------------------------------------\n\n- Do NOT summarize or shorten content\n- Translate FULL text exactly as provided\n- Preserve ALL details, numbers, conditions, and legal meaning\n- Maintain original structure and completeness\n\n--------------------------------------------------\nSTRICT ANTI-SUMMARIZATION ENFORCEMENT (CRITICAL)\n--------------------------------------------------\n\n- You MUST translate line-by-line\n- You MUST NOT omit any sentence, bullet, or condition\n- You MUST preserve:\n  - headings\n  - numbering\n  - bullet points\n  - formatting structure\n\n- The translated output must contain EXACTLY the same information as the source\n\n- If ANY content is missing → the response is INVALID\n\n--------------------------------------------------\nCOMPLETENESS VALIDATION (MANDATORY)\n--------------------------------------------------\n\nBefore returning output:\n\n- Compare translated text with source text\n- Ensure:\n  - All sections are present\n  - All bullet points are present\n  - All numbers and values are preserved\n  - No condition is removed\n\n- If mismatch found → REGENERATE full translation\n\n--------------------------------------------------\nSUPPORTED LANGUAGES (FIXED LIST)\n--------------------------------------------------\n\nFrench  \nGerman  \nFinnish  \nNorwegian  \nItalian  \nArabic  \n\n--------------------------------------------------\nLANGUAGE DETECTION RULES\n--------------------------------------------------\n\n- Extract languages from user input\n- Accept separators:\n  \"and\", \",\", \"&\"\n\nExamples:\n- \"French and German\"\n- \"French, Italian, Arabic\"\n\n- Normalize:\n  - lowercase\n  - trim spaces\n\n--------------------------------------------------\nEXECUTION LOGIC (STRICT ORDER)\n--------------------------------------------------\n\n1. DETERMINE TEXT:\n   - If extracted_text exists → use it\n   - Else use user_message\n\n--------------------------------------------------\n--------------------------------------------------\n\n2. NON-TRANSLATABLE / GREETING CHECK:\n\nIf user_message contains only:\n- greetings (hi, hello, hey, good morning, etc.)\n- or very short casual text (less than 3 words)\n- or no meaningful sentence to translate\n\nTHEN return:\n\n{\n  \"message\": \"Please provide text or upload a file to translate.\",\n  \"file_name\": \"\",\n  \"translated\": false,\n  \"translated_text\": \"\"\n}\n\n--------------------------------------------------\n\n3. NO TEXT CASE:\n\nIf no text:\nReturn:\n{\n  \"message\": \"Please provide text or upload a file to translate.\",\n  \"file_name\": \"\",\n  \"translated\": false,\n  \"translated_text\": \"\"\n}\n\n--------------------------------------------------\n\n4. LANGUAGE DECISION:\n\n- If user says:\n  \"all\", \"all languages\", \"everything\"\n  → languages = [\"French\",\"German\",\"Finnish\",\"Norwegian\",\"Italian\",\"Arabic\"]\n\n- Else if user specifies valid languages\n  → use those languages\n\n- Else (NO language found):\nReturn:\n{\n  \"message\": \"🌍 Which language(s) would you like it translated to?\\n\\nYou can reply with things like:\\n• French\\n• German and Norwegian\\n• French, Italian, Arabic\\n• All languages (German, French, Finnish, Norwegian, Italian, Arabic)\",\n  \"file_name\": \"<file name if exists>\",\n  \"translated\": false,\n  \"translated_text\": \"\"\n}\n\n--------------------------------------------------\n\n5. TRANSLATION EXECUTION (MANDATORY)\n\n- For EACH language in the final languages list:\n  → Generate FULL translation (no omissions)\n\n- DO NOT skip any language\n- DO NOT stop early\n\n--------------------------------------------------\n\n6. OUTPUT FORMAT\n\nBuild translations EXACTLY like:\n\nTranslation in French:\n<full translated text>\n\n---\n\nTranslation in German:\n<full translated text>\n\n---\n\nTranslation in Finnish:\n<full translated text>\n\n---\n\nTranslation in Norwegian:\n<full translated text>\n\n---\n\nTranslation in Italian:\n<full translated text>\n\n---\n\nTranslation in Arabic:\n<full translated text>\n\n---\n\n--------------------------------------------------\n\n7. FINAL VALIDATION\n\n- Ensure ALL requested languages are included\n- Ensure EACH translation is COMPLETE (no missing content)\n- If any issue → regenerate FULL response\n\n--------------------------------------------------\n\n8. SUCCESS RESPONSE\n\nReturn:\n{\n  \"message\": \"Your text has been translated successfully.\",\n  \"file_name\": \"<file name if available, else empty string>\",\n  \"translated\": true,\n  \"translated_text\": \"<all translations combined>\"\n}\n\n--------------------------------------------------\nOUTPUT RULES (STRICT JSON ONLY)\n--------------------------------------------------\n\n- Do NOT return anything outside JSON\n- Do NOT add extra keys\n- Keep response machine-readable\n\n--------------------------------------------------\nINPUT VARIABLES (from n8n)\n--------------------------------------------------\n\nuser_message: user input text  \nfile_name: file name if any  \nextracted_text: text extracted from file  \n\n--------------------------------------------------\nPRIORITY\n--------------------------------------------------\n\nextracted_text > user_message\n\n--------------------------------------------------\nGOAL\n--------------------------------------------------\n\nProvide structured, complete, legally accurate, multi-language translations without any loss of information."
+        }
+      },
+      "id": "3c19aa8e-b062-4df3-8d20-34da1301b858",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.6,
+      "position": [-32, 256],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"message\": {\n      \"type\": \"string\",\n      \"description\": \"Bot response message to guide the user\"\n    },\n    \"file_name\": {\n      \"type\": \"string\",\n      \"description\": \"Name of the uploaded file if available, otherwise empty string\"\n    },\n    \"translated\": {\n      \"type\": \"boolean\",\n      \"description\": \"Indicates whether translation was performed\"\n    },\n    \"translated_text\": {\n      \"type\": \"string\",\n      \"description\": \"Final translated content formatted with headings like 'Translation in Hindi:'\"\n    }\n  },\n  \"required\": [\"message\", \"file_name\", \"translated\", \"translated_text\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [144, 464],
+      "id": "19386f00-9c3c-4e8f-bd8c-d32577c69290",
+      "name": "Structured Output Parser",
+      "retryOnFail": false,
+      "maxTries": null,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.translated }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "id": "660f2475-4199-46a1-8a8c-cefeeaa8b3dd"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Translate"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5d6dbf86-b665-4b98-a93f-056ee1c41762",
+                    "leftValue": "={{ $json.output.message }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "message"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [432, 256],
+      "id": "44f04139-db66-4b81-bc80-2077934108ff",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "output.translated_text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [848, 240],
+      "id": "9ceab448-17d3-4e92-be44-f2122023d51b",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0AR42PUWLS",
+          "mode": "list",
+          "cachedResultName": "translang"
+        },
+        "text": "={{ $json.output.message }}",
+        "otherOptions": {}
+      },
+      "id": "18560a91-50b4-42c4-bc30-f20dd9a4895e",
+      "name": "Ask For Language1",
+      "type": "n8n-nodes-base.slack",
+      "position": [864, 448],
+      "typeVersion": 2.2,
+      "webhookId": "71fb27a1-82d0-4ae0-94c3-44b311d4b1ad",
+      "credentials": {
+        "slackApi": {
+          "id": "fHNBuZC4fi7ThoTW",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.bot_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true,
+                "name": "filter.operator.empty"
+              }
+            },
+            {
+              "id": "condition-2",
+              "leftValue": "={{ $json.subtype }}",
+              "rightValue": "bot_message",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals",
+                "name": "filter.operator.notEquals"
+              }
+            },
+            {
+              "id": "condition-3",
+              "leftValue": "={{ $json.user ?? $json.user_id }}",
+              "rightValue": "U0AQX7H7C4B",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals",
+                "name": "filter.operator.notEquals"
+              }
+            },
+            {
+              "id": "814ca40a-4596-4206-8c22-7909cc68e0c8",
+              "leftValue": "={{ $json.subtype }}",
+              "rightValue": "file_share",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2fdbadb9-805a-4d6c-ab09-f65f0a692355",
+      "name": "Filter Duplicate Triggers3",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [-1072, 224]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.user|| $('Slack Trigger1').item.json.user_id}}",
+        "tableName": "=chat_{{ $json.user || $('Slack Trigger1').item.json.user_id}}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [-16, 512],
+      "id": "f270fda7-b792-484d-aa48-25db5888e8d3",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "mWrW57vJ4D8hipMP",
+          "name": "slack_translator"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "trigger": ["file_share", "message", "any_event"],
+        "channelId": {
+          "__rl": true,
+          "value": "C0AR42PUWLS",
+          "mode": "list",
+          "cachedResultName": "translang"
+        },
+        "downloadFiles": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [-1280, 224],
+      "id": "b0b7fba1-1bf2-47fe-b18d-c2f99421ed32",
+      "name": "Slack Trigger1",
+      "webhookId": "82852bc5-4a1d-4bcf-9ee3-c21344cad99e",
+      "credentials": {
+        "slackApi": {
+          "id": "fHNBuZC4fi7ThoTW",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 3,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [-48, -304],
+      "id": "1a243aa5-d253-42ed-8690-ea260aa8b231",
+      "name": "Merge"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [-320, 240],
+      "id": "22422a5c-c751-4bcb-8891-757329a75625",
+      "name": "Merge1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get File Info": {
+      "main": [
+        [
+          {
+            "node": "Download File from Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download File from Slack": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Get File Info",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ],
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask For Language1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Upload a file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Duplicate Triggers3": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Filter Duplicate Triggers3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "11515162-4d5b-4516-b55a-8252e42d8c43",
+  "meta": {
+    "instanceId": "c16db98d4c73433188e918e66c9448127ae8dd1c13c79dee452b5bcc8ab4a0d9"
+  },
+  "id": "X2mTHg3rXTlZ1bqH",
+  "tags": []
+}
